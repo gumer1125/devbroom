@@ -1,14 +1,9 @@
-# Zależności Node / Frontend
 node_modules/
 dist/
 dist-ssr/
 *.local
-
-# Rust / Tauri build artifacts
 src-tauri/target/
 src-tauri/gen/schemas/
-
-# Logi i pliki systemowe
 *.log
 .DS_Store
 Thumbs.db

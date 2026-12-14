@@ -14,9 +14,9 @@ pub enum TechCategory {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum SafetyStatus {
-    Safe,     // nietknięty >= próg dni (np. 30 dni)
-    Moderate, // 8 - 29 dni
-    Active,   // edytowany w ostatnich 7 dniach
+    Safe,
+    Moderate,
+    Active,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

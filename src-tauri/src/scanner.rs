@@ -13,7 +13,6 @@ use crate::models::{
     ArtifactItem, SafetyStatus, ScanOptions, ScanProgress, ScanResult, TechCategory,
 };
 
-/// Zwraca sugerowane foldery startowe dopasowane do systemu (Windows / macOS / Linux)
 pub fn get_suggested_paths() -> Vec<String> {
     let mut paths = Vec::new();
     if let Some(home) = dirs::home_dir() {
@@ -40,7 +39,6 @@ pub fn get_suggested_paths() -> Vec<String> {
     paths
 }
 
-/// Weryfikacja kontekstowa — zapobiega fałszywym trafieniom
 pub fn classify_and_verify(dir_path: &Path) -> Option<TechCategory> {
     let dir_name = dir_path.file_name()?.to_str()?;
     let parent = dir_path.parent()?;
@@ -172,7 +170,6 @@ fn has_dotnet_project_file(parent: &Path) -> bool {
     false
 }
 
-/// Chroni foldery systemowe i wewnętrzne VCS na Windows, macOS i Linux
 fn should_skip_directory(path: &Path, root: &Path) -> bool {
     if path == root {
         return false;
@@ -211,7 +208,6 @@ fn should_skip_directory(path: &Path, root: &Path) -> bool {
         ) {
             return true;
         }
-        // Pomijaj ~/Library jeśli skanowany jest cały katalog domowy (zapobiega psuciu aplikacji)
         if let Some(home) = dirs::home_dir() {
             if path == home.join("Library") && root != path {
                 return true;
@@ -248,7 +244,6 @@ fn calculate_dir_stats(path: &Path) -> (u64, u64) {
     (bytes, files)
 }
 
-/// Szacuje liczbę dni od ostatniej rzeczywistej aktywności w projekcie
 fn estimate_days_since_activity(artifact_path: &Path) -> u64 {
     let mut newest: Option<SystemTime> = artifact_path
         .metadata()
@@ -262,13 +257,11 @@ fn estimate_days_since_activity(artifact_path: &Path) -> u64 {
     };
 
     if let Some(parent) = artifact_path.parent() {
-        // 1. Sprawdź indeks Gita (bardzo dokładny wskaźnik ostatniej pracy)
         let git_index = parent.join(".git").join("index");
         if let Ok(Ok(mtime)) = fs::metadata(&git_index).map(|m| m.modified()) {
             update_newest(mtime);
         }
 
-        // 2. Sprawdź pliki bezpośrednio w katalogu głównym projektu
         if let Ok(entries) = fs::read_dir(parent) {
             for entry in entries.flatten().take(40) {
                 let p = entry.path();
@@ -280,7 +273,6 @@ fn estimate_days_since_activity(artifact_path: &Path) -> u64 {
             }
         }
 
-        // 3. Sprawdź płytko folder src/ jeśli istnieje
         let src_dir = parent.join("src");
         if src_dir.is_dir() {
             for entry in WalkDir::new(src_dir)
@@ -324,7 +316,6 @@ pub fn run_scan(app: &AppHandle, options: ScanOptions) -> Result<ScanResult, Str
         .unwrap_or(4)
         .min(8);
 
-    // Wyłączamy respektowanie .gitignore i ukrytych plików, bo szukamy właśnie .venv / node_modules / target
     let walker = WalkBuilder::new(&root)
         .hidden(false)
         .git_ignore(false)
@@ -352,7 +343,6 @@ pub fn run_scan(app: &AppHandle, options: ScanOptions) -> Result<ScanResult, Str
                 return WalkState::Continue;
             };
 
-            // Pomijaj pliki oraz symlinki
             if !ft.is_dir() || ft.is_symlink() {
                 return WalkState::Continue;
             }
@@ -380,7 +370,6 @@ pub fn run_scan(app: &AppHandle, options: ScanOptions) -> Result<ScanResult, Str
                         list.push((path.to_path_buf(), category));
                     }
                     found_counter.fetch_add(1, Ordering::Relaxed);
-                    // Kluczowe: nie wchodzimy głębiej do znalezionego node_modules / .venv / target!
                     return WalkState::Skip;
                 }
             }
@@ -394,7 +383,6 @@ pub fn run_scan(app: &AppHandle, options: ScanOptions) -> Result<ScanResult, Str
         .into_inner()
         .map_err(|_| "Błąd blokady wyników".to_string())?;
 
-    // Równoległe liczenie rozmiarów i ocena bezpieczeństwa
     let mut items: Vec<ArtifactItem> = raw_candidates
         .into_par_iter()
         .filter_map(|(path, category)| {
@@ -437,7 +425,6 @@ pub fn run_scan(app: &AppHandle, options: ScanOptions) -> Result<ScanResult, Str
         })
         .collect();
 
-    // Sortuj od najcięższych śmieci
     items.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes));
     let total_size_bytes = items.iter().map(|i| i.size_bytes).sum();
 

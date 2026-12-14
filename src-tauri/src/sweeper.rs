@@ -28,7 +28,6 @@ pub fn sweep_targets(
             },
         );
 
-        // Dodatkowa tarcza bezpieczeństwa: usuwamy wyłącznie zweryfikowane artefakty
         if !path.is_dir() || classify_and_verify(path).is_none() {
             failed.push(SweepError {
                 path: target.path,
@@ -43,7 +42,7 @@ pub fn sweep_targets(
         } else {
             trash::delete(path).map_err(|e| {
                 format!(
-                    "Nie udało się przenieść do Kosza (plik może być używany przez inny program lub ścieżka jest zbyt długa): {}",
+                    "Nie udało się przenieść do Kosza (plik może być używany lub ścieżka zbyt długa): {}",
                     e
                 )
             })

@@ -2,9 +2,50 @@ use std::fs;
 use std::path::Path;
 
 use tauri::{AppHandle, Emitter};
+use walkdir::WalkDir;
 
 use crate::models::{SweepError, SweepProgress, SweepResult, SweepTarget};
-use crate::scanner::classify_and_verify;
+use crate::scanner::{classify_and_verify_dir, classify_and_verify_junk_file};
+
+fn is_verified_target(path: &Path) -> bool {
+    if path.is_dir() {
+        classify_and_verify_dir(path).is_some()
+    } else if path.is_file() {
+        classify_and_verify_junk_file(path).is_some()
+    } else {
+        false
+    }
+}
+
+fn force_remove_path(path: &Path) -> Result<(), String> {
+    if path.is_file() {
+        if let Err(e) = fs::remove_file(path) {
+            if let Ok(meta) = fs::metadata(path) {
+                let mut perms = meta.permissions();
+                perms.set_readonly(false);
+                let _ = fs::set_permissions(path, perms);
+            }
+            return fs::remove_file(path).map_err(|_| format!("Błąd usuwania pliku: {}", e));
+        }
+        return Ok(());
+    }
+
+    if fs::remove_dir_all(path).is_ok() {
+        return Ok(());
+    }
+
+    for entry in WalkDir::new(path).follow_links(false).into_iter().flatten() {
+        if let Ok(meta) = entry.metadata() {
+            let mut perms = meta.permissions();
+            if perms.readonly() {
+                perms.set_readonly(false);
+                let _ = fs::set_permissions(entry.path(), perms);
+            }
+        }
+    }
+
+    fs::remove_dir_all(path).map_err(|e| format!("Błąd trwałego usuwania: {}", e))
+}
 
 pub fn sweep_targets(
     app: &AppHandle,
@@ -28,7 +69,7 @@ pub fn sweep_targets(
             },
         );
 
-        if !path.is_dir() || classify_and_verify(path).is_none() {
+        if !is_verified_target(path) {
             failed.push(SweepError {
                 path: target.path,
                 reason: "Cel nie istnieje lub nie jest zweryfikowanym artefaktem deweloperskim."
@@ -38,11 +79,11 @@ pub fn sweep_targets(
         }
 
         let op_result = if permanent {
-            fs::remove_dir_all(path).map_err(|e| format!("Błąd trwałego usuwania: {}", e))
+            force_remove_path(path)
         } else {
             trash::delete(path).map_err(|e| {
                 format!(
-                    "Nie udało się przenieść do Kosza (plik może być używany lub ścieżka zbyt długa): {}",
+                    "Nie udało się przenieść do Kosza (plik może być otwarty przez inny program): {}",
                     e
                 )
             })

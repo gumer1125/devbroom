@@ -1,3 +1,5 @@
+export type ArtifactKind = "Directory" | "File";
+
 export type TechCategory =
   | "Node"
   | "Python"
@@ -6,7 +8,9 @@ export type TechCategory =
   | "DotNet"
   | "Cpp"
   | "Php"
-  | "Dart";
+  | "Dart"
+  | "Elixir"
+  | "Infra";
 
 export type SafetyStatus = "Safe" | "Moderate" | "Active";
 
@@ -14,18 +18,44 @@ export interface ArtifactItem {
   id: string;
   name: string;
   projectName: string;
+  projectRoot: string;
   path: string;
+  kind: ArtifactKind;
   category: TechCategory;
   sizeBytes: number;
   fileCount: number;
   daysSinceActivity: number;
   safety: SafetyStatus;
+  rebuildHint: string;
+  isDuplicateCopy: boolean;
+}
+
+export interface ProjectGroup {
+  projectRoot: string;
+  projectName: string;
+  items: ArtifactItem[];
+  totalBytes: number;
+  maxDaysSinceActivity: number;
+  minDaysSinceActivity: number;
+  hasSafe: boolean;
+  hasActive: boolean;
+  isDuplicateCopy: boolean;
+  categories: TechCategory[];
+}
+
+export interface DiskInfo {
+  mountPoint: string;
+  name: string;
+  totalBytes: number;
+  availableBytes: number;
 }
 
 export interface ScanOptions {
   rootPath: string;
   minSizeMb: number;
   staleDaysThreshold: number;
+  includeJunkFiles: boolean;
+  excludedPaths: string[];
 }
 
 export interface ScanProgress {
@@ -38,11 +68,31 @@ export interface ScanResult {
   items: ArtifactItem[];
   totalSizeBytes: number;
   elapsedMs: number;
+  diskInfo: DiskInfo | null;
 }
 
-export interface SweepTarget {
+export interface PeekFileEntry {
+  path: string;
+  name: string;
+  sizeBytes: number;
+}
+
+export interface GlobalCacheItem {
+  id: string;
+  name: string;
+  ecosystem: string;
   path: string;
   sizeBytes: number;
+  description: string;
+  isDocker: boolean;
+  dockerAction: string | null;
+}
+
+export interface GlobalCacheScanResult {
+  items: GlobalCacheItem[];
+  totalSizeBytes: number;
+  dockerAvailable: boolean;
+  elapsedMs: number;
 }
 
 export interface SweepProgress {
@@ -106,20 +156,35 @@ export const CATEGORY_META: Record<
     color: "#14B8A6",
     badgeClass: "bg-teal-500/15 text-teal-400 border-teal-500/30",
   },
+  Elixir: {
+    label: "Elixir",
+    color: "#EC4899",
+    badgeClass: "bg-pink-500/15 text-pink-400 border-pink-500/30",
+  },
+  Infra: {
+    label: "Infra / Temp",
+    color: "#94A3B8",
+    badgeClass: "bg-slate-500/15 text-slate-300 border-slate-500/30",
+  },
 };
 
 export function formatBytes(bytes: number): string {
   if (bytes === 0) return "0 B";
   const units = ["B", "KB", "MB", "GB", "TB"];
   const k = 1024;
-  const i = Math.min(Math.floor(Math.log(bytes) / Math.log(k)), units.length - 1);
+  const i = Math.min(
+    Math.floor(Math.log(bytes) / Math.log(k)),
+    units.length - 1
+  );
   const value = bytes / Math.pow(k, i);
-  return `${value >= 100 ? value.toFixed(0) : value.toFixed(i >= 3 ? 2 : 1)} ${units[i]}`;
+  return `${
+    value >= 100 ? value.toFixed(0) : value.toFixed(i >= 3 ? 2 : 1)
+  } ${units[i]}`;
 }
 
 export function formatAge(days: number): string {
   if (days === 0) return "Today";
-  if (days === 1) return "1 day ago";
+  if (days === 1) return "1d ago";
   if (days < 30) return `${days}d ago`;
   const months = Math.floor(days / 30);
   return months === 1 ? "1 mo ago" : `${months} mos ago`;
